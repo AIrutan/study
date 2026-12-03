@@ -93,6 +93,42 @@ function tally(c) {
   box.append(c.count + '회');
   return box;
 }
+/* 마감일: 'YYYY-MM-DD' 글자로 저장한다. 없으면 null. */
+
+// 아이폰은 달력을 여는 순간 오늘 날짜를 넣으므로, 달력을 닫을 때 저장한다.
+const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+
+function dueInfo(due) {
+  const [y, m, d] = due.split('-').map(Number);
+  const now = new Date();
+  const left = Math.round((Date.UTC(y, m - 1, d) - Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())) / 864e5);
+  const date = `${y === now.getFullYear() ? '' : y + '년 '}${m}월 ${d}일`;
+  if (left < 0) return { text: `${date} (${-left}일 지남)`, level: 'late' };
+  if (left === 0) return { text: '오늘 마감', level: 'late' };
+  return { text: `${date} D-${left}`, level: left <= 3 ? 'soon' : '' };
+}
+function dueButton(c) {
+  const info = c.due ? dueInfo(c.due) : null;
+  const input = el('input', { type: 'date', className: 'due-input', value: c.due || '', max: '2099-12-31', title: info ? '마감일 바꾸기' : '마감일 정하기' });
+  input.setAttribute('aria-label', `${c.title} 마감일`);
+  let saved = input.value;
+  const save = () => {
+    if (input.value === saved || !findCard(c.id)) return;
+    if (input.value && input.value < '2000') return; // 연도를 키보드로 치는 중
+    saved = input.value;
+    updateCard(c.id, { due: saved || null });
+  };
+  if (!IOS) input.onchange = save;
+  input.onblur = save;
+  input.onclick = () => { try { input.showPicker(); } catch { /* 지원하지 않는 브라우저는 기본 동작으로 연다 */ } };
+  const icon = document.createElementNS(SVG, 'svg');
+  icon.setAttribute('viewBox', '0 0 16 16');
+  icon.setAttribute('aria-hidden', 'true');
+  const path = document.createElementNS(SVG, 'path');
+  path.setAttribute('d', 'M2.5 3.5h11v10h-11zM2.5 6.8h11M5.3 1.8v3M10.7 1.8v3');
+  icon.append(path);
+  return el('span', { className: `due ${info ? 'set ' + info.level : ''}` }, icon, info ? info.text : '', input);
+}
 function cardView(c) {
   const n = el('article', { className: 'card' });
   n.dataset.id = c.id;
@@ -103,7 +139,8 @@ function cardView(c) {
     el('button', { className: 'card-title', textContent: c.title, onclick: () => openCard(c.subjectId, c) }));
   const foot = el('div', { className: 'card-foot' });
   if (c.memo) foot.append(el('p', { className: 'memo', title: c.memo }, el('span', { textContent: c.memo })));
-  if (c.count) foot.append(tally(c));
+  const round = el('span', { className: 'round' });
+  if (c.count) { round.append(tally(c)); foot.append(round); }
   n.append(top);
   if (c.doneAt) {
     const date = new Date(c.doneAt);
@@ -113,15 +150,17 @@ function cardView(c) {
     return n;
   }
   if (c.count && (c.state === 'done' || c.state === 'review')) {
-    foot.append(el('button', { className: 'plus', textContent: '+1회', title: '한 번 더 봤어요', onclick: () => addRound(c) }));
+    round.append(el('button', { className: 'plus', textContent: '+1회', title: '한 번 더 봤어요', onclick: () => addRound(c) }));
   }
   const sel = el('select', { className: 'mover', title: '다른 칸으로 옮기기', onchange: () => move(c.id, c.subjectId, sel.value) });
   sel.setAttribute('aria-label', c.title + ' 옮기기');
   for (const [value, label] of STATES) sel.append(el('option', { value, textContent: label, selected: value === c.state }));
+  if (c.due) foot.prepend(dueButton(c));
+  else top.append(dueButton(c));
   top.append(sel);
   if (foot.childElementCount) n.append(foot);
   n.onpointerdown = e => {
-    if (e.button || e.pointerType === 'touch' || e.target.closest('select, .plus, .check')) return;
+    if (e.button || e.pointerType === 'touch' || e.target.closest('select, .plus, .check, .due')) return;
     startDrag(e, n, c.id);
   };
   return n;
@@ -250,6 +289,7 @@ function openCard(subjectId, c) {
   $('#cardHeading').textContent = c ? '카드 수정' : subjects.find(s => s.id === subjectId).name + ' 카드 추가';
   f.elements.title.value = c ? c.title : '';
   f.elements.memo.value = c ? c.memo : '';
+  f.elements.due.value = c?.due || '';
   f.elements.count.value = c ? c.count : 0;
   $('#countField').hidden = !c;
   f.querySelector('[data-delete]').hidden = !c;
@@ -272,13 +312,13 @@ function updateShiftButtons() {
 }
 $('#cardForm').onsubmit = e => {
   const f = e.target.elements;
-  const title = f.title.value.trim(), memo = f.memo.value.trim();
+  const title = f.title.value.trim(), memo = f.memo.value.trim(), due = f.due.value || null;
   if (!title) { e.preventDefault(); f.title.value = ''; f.title.reportValidity(); return; }
   if (!editing.id) {
     const order = endOrder(laneCards(editing.subjectId, 'todo'));
-    store.commit([{ type: 'set', col: 'cards', id: store.newId(), data: { subjectId: editing.subjectId, title, memo, state: 'todo', count: 0, order, doneAt: null } }]);
+    store.commit([{ type: 'set', col: 'cards', id: store.newId(), data: { subjectId: editing.subjectId, title, memo, due, state: 'todo', count: 0, order, doneAt: null } }]);
   } else if (findCard(editing.id)) {
-    updateCard(editing.id, { title, memo, count: Number(f.count.value) || 0 });
+    updateCard(editing.id, { title, memo, due, count: Number(f.count.value) || 0 });
   } else showToast('다른 기기에서 삭제된 카드입니다');
 };
 $('#subjectForm').onsubmit = e => {
@@ -311,6 +351,11 @@ document.querySelectorAll('[data-shift]').forEach(b => b.onclick = () => {
 });
 document.querySelectorAll('[data-close]').forEach(b => b.onclick = () => b.closest('dialog').close());
 $('#addSubject').onclick = () => openSubject();
+$('#clearDue').onclick = () => { $('#cardForm').elements.due.value = ''; };
+// 창을 켜 둔 채 날짜가 바뀌어도 남은 날이 맞게 보이도록 돌아올 때 다시 그린다.
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && !$('#app').hidden && !document.activeElement?.matches('.due-input')) render();
+});
 
 /* 시작: 설정이 있으면 구글 로그인, 없으면 체험 모드 */
 
