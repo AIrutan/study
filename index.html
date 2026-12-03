@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>공부 캘린더</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;700&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<p id="notice" class="notice" role="status" hidden></p>
+
+<div id="loading" class="login"><p>불러오는 중입니다.</p></div>
+
+<div id="login" class="login" hidden>
+  <h1>공부 캘린더</h1>
+  <p>과목별로 공부할 것을 카드로 만들고, 어디까지 했는지 옮겨 두세요.</p>
+  <button class="btn solid" id="enter">Google로 로그인</button>
+  <p id="loginError" class="error" role="alert"></p>
+</div>
+
+<div id="app" hidden>
+  <header class="top">
+    <h1 class="brand">공부 캘린더</h1>
+    <nav class="filters" id="filters" aria-label="섹션 골라 보기"></nav>
+    <button class="btn solid" id="addSubject">섹션 추가</button>
+    <button class="btn quiet" id="logout">로그아웃</button>
+  </header>
+  <main id="board"></main>
+</div>
+
+<dialog id="cardDialog" aria-labelledby="cardHeading">
+  <form id="cardForm" method="dialog">
+    <h2 id="cardHeading"></h2>
+    <label>공부할 내용<input name="title" required maxlength="80" placeholder="예: 5과 본문" autocomplete="off"></label>
+    <label>메모<textarea name="memo" rows="3" maxlength="300" placeholder="예: 32쪽까지 함"></textarea></label>
+    <label id="countField">회독 수<input name="count" type="number" min="0" max="99" step="1" inputmode="numeric"></label>
+    <div class="actions">
+      <button type="button" class="btn danger" data-delete>카드 삭제</button>
+      <button type="button" class="btn quiet" data-close>취소</button>
+      <button class="btn solid">저장</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="subjectDialog" aria-labelledby="subjectHeading">
+  <form id="subjectForm" method="dialog">
+    <h2 id="subjectHeading"></h2>
+    <label>섹션 이름<input name="name" required maxlength="30" placeholder="예: 영어" autocomplete="off"></label>
+    <div class="order" id="orderButtons">
+      <button type="button" class="btn" data-shift="-1">위로 옮기기</button>
+      <button type="button" class="btn" data-shift="1">아래로 옮기기</button>
+    </div>
+    <div class="actions">
+      <button type="button" class="btn danger" data-delete>섹션 삭제</button>
+      <button type="button" class="btn quiet" data-close>취소</button>
+      <button class="btn solid">저장</button>
+    </div>
+  </form>
+</dialog>
+
+<script src="config.js"></script>
+<script src="store.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
