@@ -7,7 +7,7 @@
 <title>공부 캘린더</title>
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;700&display=swap">
-<link rel="stylesheet" href="style.css?v=2">
+<link rel="stylesheet" href="style.css?v=3">
 </head>
 <body>
 <p id="notice" class="notice" role="status" hidden></p>
@@ -52,9 +52,17 @@
   <form id="subjectForm" method="dialog">
     <h2 id="subjectHeading"></h2>
     <label>섹션 이름<input name="name" required maxlength="30" placeholder="예: 영어" autocomplete="off"></label>
+    <label id="columnCountField">칸 개수<select id="columnCount"></select></label>
+    <fieldset class="columns">
+      <legend>칸 이름</legend>
+      <ol id="columnRows"></ol>
+      <button type="button" class="btn" id="addColumn">칸 추가</button>
+      <p class="hint">회독을 켠 칸으로 카드를 옮기면 회독 수를 셉니다.</p>
+      <p class="error" id="columnNote" role="status"></p>
+    </fieldset>
     <div class="order" id="orderButtons">
-      <button type="button" class="btn" data-shift="-1">위로 옮기기</button>
-      <button type="button" class="btn" data-shift="1">아래로 옮기기</button>
+      <button type="button" class="btn" data-shift="-1">섹션 위로</button>
+      <button type="button" class="btn" data-shift="1">섹션 아래로</button>
     </div>
     <div class="actions">
       <button type="button" class="btn danger" data-delete>섹션 삭제</button>
@@ -66,6 +74,6 @@
 
 <script src="config.js"></script>
 <script src="store.js"></script>
-<script src="app.js?v=2"></script>
+<script src="app.js?v=3"></script>
 </body>
 </html>

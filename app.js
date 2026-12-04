@@ -1,5 +1,12 @@
 'use strict';
-const STATES = [['todo', '시작 전'], ['doing', '진행중'], ['done', '1회독'], ['review', '재복습']];
+// 섹션에 columns가 없으면(칸을 고친 적 없는 섹션) 이 네 칸을 쓴다. 카드의 state가 칸의 id이므로 id는 바꾸지 않는다.
+const DEFAULT_COLUMNS = [
+  { id: 'todo', name: '시작 전', count: false },
+  { id: 'doing', name: '진행중', count: false },
+  { id: 'done', name: '1회독', count: true },
+  { id: 'review', name: '재복습', count: true }
+];
+const MAX_COLUMNS = 8;
 const STROKES = ['M3 3.5H17', 'M10 3.5V17', 'M10 10H15.5', 'M5.5 9V17', 'M2 17H18'];
 const SVG = 'http://www.w3.org/2000/svg';
 const $ = s => document.querySelector(s);
@@ -13,7 +20,14 @@ let dragging = false;
 
 const byOrder = (a, b) => a.order - b.order;
 const findCard = id => cards.find(c => c.id === id);
-const laneCards = (subjectId, state) => cards.filter(c => c.subjectId === subjectId && c.state === state && !c.doneAt);
+const findSubject = id => subjects.find(s => s.id === id);
+const columnsOf = s => s?.columns?.length ? s.columns : DEFAULT_COLUMNS;
+// 칸을 찾을 수 없는 카드는 첫 칸에 보여서 사라지지 않게 한다.
+const columnOf = c => {
+  const columns = columnsOf(findSubject(c.subjectId));
+  return columns.find(x => x.id === c.state) || columns[0];
+};
+const laneCards = (subjectId, state) => cards.filter(c => c.subjectId === subjectId && !c.doneAt && columnOf(c).id === state);
 const endOrder = list => list.length ? list[list.length - 1].order + 1 : 0;
 const updateCard = (id, data) => store.commit([{ type: 'update', col: 'cards', id, data }]);
 
@@ -53,13 +67,16 @@ function move(id, subjectId, state, beforeId) {
   if (at === 0) order = lane[0].order - 1;
   else if (at > 0) order = (lane[at - 1].order + lane[at].order) / 2;
   const data = { subjectId, state, order };
-  if ((state === 'done' || state === 'review') && !c.count) { data.count = 1; fresh = id; }
+  if (columnsOf(findSubject(subjectId)).find(x => x.id === state)?.count && !c.count) { data.count = 1; fresh = id; }
   updateCard(id, data);
 }
 function addRound(c) {
   fresh = c.id;
   const data = { count: c.count + 1 };
-  if (c.state !== 'review') Object.assign(data, { state: 'review', order: endOrder(laneCards(c.subjectId, 'review')) });
+  // 다음에 회독을 세는 칸이 있으면 그 칸으로 옮긴다.
+  const columns = columnsOf(findSubject(c.subjectId));
+  const next = c.count && columns.slice(columns.indexOf(columnOf(c)) + 1).find(x => x.count);
+  if (next) Object.assign(data, { state: next.id, order: endOrder(laneCards(c.subjectId, next.id)) });
   updateCard(c.id, data);
 }
 function setDone(c, done) {
@@ -140,7 +157,8 @@ function cardView(c) {
   const foot = el('div', { className: 'card-foot' });
   if (c.memo) foot.append(el('p', { className: 'memo', title: c.memo }, el('span', { textContent: c.memo })));
   const round = el('span', { className: 'round' });
-  if (c.count) { round.append(tally(c)); foot.append(round); }
+  if (c.count) round.append(tally(c));
+  if (c.count || (!c.doneAt && columnOf(c).count)) foot.append(round);
   n.append(top);
   if (c.doneAt) {
     const date = new Date(c.doneAt);
@@ -149,12 +167,12 @@ function cardView(c) {
     n.append(foot);
     return n;
   }
-  if (c.count && (c.state === 'done' || c.state === 'review')) {
+  if (columnOf(c).count) {
     round.append(el('button', { className: 'plus', textContent: '+1회', title: '한 번 더 봤어요', onclick: () => addRound(c) }));
   }
   const sel = el('select', { className: 'mover', title: '다른 칸으로 옮기기', onchange: () => move(c.id, c.subjectId, sel.value) });
   sel.setAttribute('aria-label', c.title + ' 옮기기');
-  for (const [value, label] of STATES) sel.append(el('option', { value, textContent: label, selected: value === c.state }));
+  for (const x of columnsOf(findSubject(c.subjectId))) sel.append(el('option', { value: x.id, textContent: x.name, selected: x === columnOf(c) }));
   if (c.due) foot.prepend(dueButton(c));
   else top.append(dueButton(c));
   top.append(sel);
@@ -165,26 +183,30 @@ function cardView(c) {
   };
   return n;
 }
-function laneView(s, state, label) {
-  const list = laneCards(s.id, state);
-  const lane = el('section', { className: 'lane' },
-    el('div', { className: 'lane-head' }, el('h3', { textContent: label }), el('span', { textContent: list.length })),
+function laneView(s, column, at) {
+  const list = laneCards(s.id, column.id);
+  const lane = el('section', { className: at && !column.count ? 'lane mark' : 'lane' },
+    el('div', { className: 'lane-head' }, el('h3', { textContent: column.name }), el('span', { textContent: list.length })),
     ...list.map(cardView));
-  lane.dataset.state = state;
+  lane.dataset.state = column.id;
   lane.dataset.subject = s.id;
-  if (state === 'todo') lane.append(el('button', { className: 'add', textContent: '카드 추가', onclick: () => openCard(s.id) }));
+  if (!at) lane.append(el('button', { className: 'add', textContent: '카드 추가', onclick: () => openCard(s.id) }));
   else if (!list.length) lane.append(el('p', { className: 'empty', textContent: '카드를 여기로 옮기세요' }));
   return lane;
 }
 function subjectView(s) {
   const own = cards.filter(c => c.subjectId === s.id);
   const done = own.filter(c => c.doneAt).length;
+  const columns = columnsOf(s);
+  const lanes = el('div', { className: 'lanes' }, ...columns.map((x, at) => laneView(s, x, at)));
+  lanes.dataset.lanes = s.id;
+  lanes.style.setProperty('--columns', columns.length);
   return el('section', { className: 'subject' },
     el('div', { className: 'subject-head' },
       el('h2', { textContent: s.name }),
       el('p', { textContent: own.length ? `남은 카드 ${own.length - done}개, 완료 ${done}개` : '첫 카드를 추가해 보세요' }),
       el('button', { className: 'btn quiet', textContent: '섹션 수정', onclick: () => openSubject(s) })),
-    el('div', { className: 'lanes' }, ...STATES.map(([state, label]) => laneView(s, state, label))));
+    lanes);
 }
 function doneView() {
   const groups = subjects.map(s => [s, cards.filter(c => c.subjectId === s.id && c.doneAt)]).filter(([, list]) => list.length);
@@ -221,7 +243,9 @@ function render() {
   if (filter === 'done') view = doneView();
   else if (!subjects.length) view = [emptyView()];
   else view = subjects.filter(s => !filter || s.id === filter).map(subjectView);
+  const scrolled = [...document.querySelectorAll('.lanes')].map(x => [x.dataset.lanes, x.scrollLeft]);
   $('#board').replaceChildren(...view);
+  for (const [id, left] of scrolled) if (left) $(`[data-lanes="${CSS.escape(id)}"]`)?.scrollTo(left, 0);
   fresh = null;
 
   if (focusId) $(`.card[data-id="${CSS.escape(focusId)}"] .${focusClass}`)?.focus({ preventScroll: true });
@@ -258,6 +282,9 @@ function startDrag(down, node, id) {
     lane?.classList.remove('over');
     lane = document.elementFromPoint(e.clientX, e.clientY)?.closest('.lane');
     lane?.classList.add('over');
+    const lanes = lane?.parentElement, edge = lanes?.getBoundingClientRect();
+    if (edge && e.clientX < edge.left + 50) lanes.scrollBy(-14, 0);
+    if (edge && e.clientX > edge.right - 50) lanes.scrollBy(14, 0);
   }, on);
   addEventListener('pointerup', e => {
     let target = null;
@@ -286,7 +313,7 @@ function startDrag(down, node, id) {
 function openCard(subjectId, c) {
   editing = { subjectId, id: c?.id };
   const f = $('#cardForm');
-  $('#cardHeading').textContent = c ? '카드 수정' : subjects.find(s => s.id === subjectId).name + ' 카드 추가';
+  $('#cardHeading').textContent = c ? '카드 수정' : findSubject(subjectId).name + ' 카드 추가';
   f.elements.title.value = c ? c.title : '';
   f.elements.memo.value = c ? c.memo : '';
   f.elements.due.value = c?.due || '';
@@ -302,9 +329,89 @@ function openSubject(s) {
   f.elements.name.value = s ? s.name : '';
   f.querySelector('[data-delete]').hidden = !s;
   $('#orderButtons').hidden = !s || subjects.length < 2;
+  $('#columnCountField').hidden = !!s;
+  $('#addColumn').hidden = !s;
+  draft = (s ? columnsOf(s) : DEFAULT_COLUMNS).map(x => ({ ...x }));
+  spare = [];
+  drawColumns();
   updateShiftButtons();
   $('#subjectDialog').showModal();
 }
+
+/* 섹션 창의 칸 목록. 저장을 누르기 전까지는 draft만 바뀐다. */
+
+let draft = [];
+let spare = []; // 새 섹션에서 개수를 줄였다가 다시 늘릴 때 적어 둔 이름을 되살린다.
+const newColumn = () => ({ id: 'c' + store.newId(), name: '', count: false });
+
+// 없어진 칸의 카드가 갈 칸: 바로 앞쪽에 남은 칸, 없으면 첫 칸
+function landing(columns, id) {
+  for (let i = columns.findIndex(x => x.id === id); i >= 0; i--) {
+    const kept = draft.find(x => x.id === columns[i].id);
+    if (kept) return kept;
+  }
+  return draft[0];
+}
+function drawColumns(focusAt, focusOn) {
+  $('#columnRows').replaceChildren(...draft.map((x, at) => {
+    const label = x.name || `${at + 1}번째 칸`;
+    const name = el('input', { className: 'column-name', value: x.name, required: true, maxLength: 20, placeholder: `${at + 1}번째 칸 이름`, autocomplete: 'off', oninput: () => { x.name = name.value; drawColumnNote(); } });
+    name.setAttribute('aria-label', `${at + 1}번째 칸 이름`);
+    const count = el('input', { type: 'checkbox', checked: x.count, onchange: () => { x.count = count.checked; } });
+    const button = (className, textContent, title, disabled, onclick) => {
+      const b = el('button', { type: 'button', className, textContent, title, disabled, onclick });
+      b.setAttribute('aria-label', `${label} ${title}`);
+      return b;
+    };
+    const shift = (by, on) => {
+      [draft[at], draft[at + by]] = [draft[at + by], draft[at]];
+      drawColumns(at + by, on);
+    };
+    return el('li', {}, name, el('label', {}, count, '회독'),
+      button('up', '↑', '앞으로', !at, () => shift(-1, '.up')),
+      button('down', '↓', '뒤로', at === draft.length - 1, () => shift(1, '.down')),
+      button('remove', '✕', '삭제', draft.length === 1, () => {
+        draft.splice(at, 1);
+        drawColumns(Math.min(at, draft.length - 1), '.remove');
+      }));
+  }));
+  $('#columnCount').value = draft.length;
+  $('#addColumn').disabled = draft.length >= MAX_COLUMNS;
+  drawColumnNote();
+  const row = $('#columnRows').children[focusAt];
+  if (row) [row.querySelector(focusOn), row.querySelector('button:enabled'), row.querySelector('input')].find(x => x && !x.disabled).focus();
+}
+function drawColumnNote() {
+  const columns = editing.id ? columnsOf(findSubject(editing.id)) : [];
+  $('#columnNote').textContent = columns.filter(x => !draft.some(d => d.id === x.id)).map(x => {
+    const n = laneCards(editing.id, x.id).length;
+    return n && `저장하면 '${x.name}' 칸의 카드 ${n}개는 '${landing(columns, x.id).name || '이름 없는'}' 칸으로 옮겨집니다.`;
+  }).filter(Boolean).join(' ');
+}
+// 칸을 바꾸는 저장 내용. 없어진 칸의 카드는 지우지 않고 옮긴다.
+function columnOps(s) {
+  const columns = columnsOf(s);
+  const next = draft.map(x => ({ id: x.id, name: x.name.trim(), count: !!x.count }));
+  if (JSON.stringify(next) === JSON.stringify(columns.map(x => ({ id: x.id, name: x.name, count: !!x.count })))) return [];
+  const orders = {};
+  const moved = cards.filter(c => c.subjectId === s.id && !next.some(x => x.id === c.state)).map(c => {
+    const state = landing(columns, columnOf(c).id).id;
+    orders[state] ??= endOrder(cards.filter(x => x.subjectId === s.id && x.state === state));
+    return { type: 'update', col: 'cards', id: c.id, data: { state, order: orders[state]++ } };
+  });
+  return [{ type: 'update', col: 'subjects', id: s.id, data: { columns: next } }, ...moved];
+}
+for (let n = 1; n <= MAX_COLUMNS; n++) $('#columnCount').append(el('option', { value: n, textContent: n + '개' }));
+$('#columnCount').onchange = e => {
+  const n = Number(e.target.value);
+  spare.unshift(...draft.splice(n));
+  while (draft.length < n) draft.push(spare.shift() || newColumn());
+  drawColumns();
+};
+$('#addColumn').onclick = () => {
+  draft.push(newColumn());
+  drawColumns(draft.length - 1, '.column-name');
+};
 function updateShiftButtons() {
   const at = subjects.findIndex(s => s.id === editing.id);
   $('[data-shift="-1"]').disabled = at <= 0;
@@ -315,8 +422,9 @@ $('#cardForm').onsubmit = e => {
   const title = f.title.value.trim(), memo = f.memo.value.trim(), due = f.due.value || null;
   if (!title) { e.preventDefault(); f.title.value = ''; f.title.reportValidity(); return; }
   if (!editing.id) {
-    const order = endOrder(laneCards(editing.subjectId, 'todo'));
-    store.commit([{ type: 'set', col: 'cards', id: store.newId(), data: { subjectId: editing.subjectId, title, memo, due, state: 'todo', count: 0, order, doneAt: null } }]);
+    const state = columnsOf(findSubject(editing.subjectId))[0].id;
+    const order = endOrder(laneCards(editing.subjectId, state));
+    store.commit([{ type: 'set', col: 'cards', id: store.newId(), data: { subjectId: editing.subjectId, title, memo, due, state, count: 0, order, doneAt: null } }]);
   } else if (findCard(editing.id)) {
     updateCard(editing.id, { title, memo, due, count: Number(f.count.value) || 0 });
   } else showToast('다른 기기에서 삭제된 카드입니다');
@@ -325,11 +433,19 @@ $('#subjectForm').onsubmit = e => {
   const f = e.target.elements;
   const name = f.name.value.trim();
   if (!name) { e.preventDefault(); f.name.value = ''; f.name.reportValidity(); return; }
+  const blank = draft.findIndex(x => !x.name.trim());
+  if (blank >= 0) {
+    e.preventDefault();
+    draft[blank].name = '';
+    drawColumns(blank, '.column-name');
+    document.activeElement.reportValidity();
+    return;
+  }
   if (!editing.id) {
     filter = null;
-    store.commit([{ type: 'set', col: 'subjects', id: store.newId(), data: { name, order: endOrder(subjects) } }]);
-  } else if (subjects.some(s => s.id === editing.id)) {
-    store.commit([{ type: 'update', col: 'subjects', id: editing.id, data: { name } }]);
+    store.commit([{ type: 'set', col: 'subjects', id: store.newId(), data: { name, order: endOrder(subjects), columns: draft.map(x => ({ ...x, name: x.name.trim() })) } }]);
+  } else if (findSubject(editing.id)) {
+    store.commit([{ type: 'update', col: 'subjects', id: editing.id, data: { name } }, ...columnOps(findSubject(editing.id))]);
   } else showToast('다른 기기에서 삭제된 섹션입니다');
 };
 $('#cardForm [data-delete]').onclick = () => {
@@ -364,7 +480,7 @@ function onData(data) {
   cards = data.cards.sort(byOrder);
   showScreen('app');
   render();
-  if ($('#subjectDialog').open && editing.id) updateShiftButtons();
+  if ($('#subjectDialog').open && editing.id) { updateShiftButtons(); drawColumnNote(); }
 }
 function setNotice(text) {
   $('#notice').textContent = text;

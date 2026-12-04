@@ -40,7 +40,7 @@ main { max-width: 1400px; margin: auto; padding: 16px 32px 64px; }
 .subject-head { display: flex; align-items: baseline; gap: 12px; margin-bottom: 10px; }
 .subject-head h2 { font-size: 22px; letter-spacing: -.02em; }
 .subject-head p { color: var(--ink-soft); font-size: 14px; flex: 1; }
-.lanes { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.lanes { display: grid; grid-template-columns: repeat(var(--columns, 4), minmax(min(170px, 25% - 10px), 1fr)); gap: 10px; overflow-x: auto; scrollbar-width: thin; scrollbar-color: #7d929a transparent; }
 .lane { background: var(--lane); border-radius: 8px; padding: 10px; min-height: 120px; }
 .lane.over { box-shadow: inset 0 0 0 3px var(--ink); }
 .lane-head { display: flex; justify-content: space-between; margin-bottom: 6px; font-size: 15px; }
@@ -67,7 +67,7 @@ main { max-width: 1400px; margin: auto; padding: 16px 32px 64px; }
 .card-title { flex: 1; min-width: 0; text-align: left; border: 0; background: none; padding: 0; font-size: 15px; font-weight: 700; line-height: 22px; }
 .card-title:hover { text-decoration: underline; text-underline-offset: 3px; }
 .memo { flex: 1 1 90px; min-width: 0; font-size: 13px; line-height: 20px; color: var(--ink-soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.lane[data-state="doing"] .memo span { background: linear-gradient(transparent 35%, var(--marker) 35% 92%, transparent 92%); color: var(--ink); padding: 0 3px; }
+.lane.mark .memo span { background: linear-gradient(transparent 35%, var(--marker) 35% 92%, transparent 92%); color: var(--ink); padding: 0 3px; }
 .card-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; margin: 2px 0 0 25px; }
 .tally { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px; font-size: 13px; line-height: 20px; font-weight: 500; color: var(--red); margin-right: auto; }
 .tally svg { fill: none; stroke: var(--red); stroke-width: 2.4; stroke-linecap: round; }
@@ -133,3 +133,19 @@ dialog input, dialog textarea, dialog select { display: block; width: 100%; marg
 @media (max-width: 600px) { .due { min-width: 34px; height: 30px; margin-block: -4px; } .due.set { margin-block: 0; } }
 .round { display: inline-flex; flex: 1 0 auto; align-items: center; gap: 6px; max-width: 100%; }
 .round .plus { flex: none; }
+
+/* 섹션 창의 칸 목록 */
+#subjectDialog { width: min(480px, calc(100vw - 24px)); }
+.columns { border: 0; padding: 0; margin: 0 0 20px; min-width: 0; }
+.columns legend { padding: 0; font-size: 14px; font-weight: 500; }
+.columns ol { list-style: none; margin: 4px 0 8px; padding: 0; display: grid; gap: 6px; }
+.columns li { display: flex; align-items: center; gap: 4px; }
+.columns li .column-name { flex: 1; min-width: 0; width: 0; margin: 0; }
+.columns li label { flex: none; display: flex; align-items: center; gap: 5px; margin: 0; padding: 8px 6px; white-space: nowrap; }
+.columns li [type="checkbox"] { width: 18px; height: 18px; margin: 0; padding: 0; accent-color: var(--ink); }
+.columns li button { flex: none; width: 32px; height: 40px; padding: 0; border: 0; border-radius: 4px; background: none; color: var(--ink-soft); }
+.columns li button:hover:enabled { background: var(--desk); color: var(--ink); }
+.columns li button:disabled { opacity: .3; cursor: default; }
+.columns .hint, .columns .error { font-size: 14px; margin-top: 8px; }
+.columns .hint { color: var(--ink-soft); }
+@media (max-width: 420px) { #subjectDialog { padding: 18px 14px; } .columns li { gap: 2px; } .columns li label { padding-inline: 4px; } .columns li button { width: 28px; } }
